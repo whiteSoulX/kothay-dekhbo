@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Kothay Dekhbo: where to watch movies in Bangladesh</title>
+    <meta
+      name="description"
+      content="Type a movie name and find the best legal place to watch it in Bangladesh: Toffee, Bongo, Chorki, Hoichoi, Bioscope+, Netflix and more. Free options first."
+    />
+    <meta name="theme-color" content="#006A4E" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Kothay Dekhbo | কোথায় দেখবো" />
+    <meta property="og:description" content="Find the best legal place to watch any movie in Bangladesh. Free options first." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/anek-bengali.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body data-view="home">
+    <a class="skip-link" href="#view" data-i18n="skip">Skip to results</a>
+    <p class="demo-banner" id="demo-banner" hidden></p>
+
+    <header class="masthead">
+      <a class="wordmark" href="/" data-nav lang="bn">কোথায় দেখবো</a>
+      <button class="lang-toggle" id="lang-toggle" type="button" lang="bn" aria-label="দেখুন বাংলায়">বাংলা</button>
+    </header>
+
+    <main>
+      <section class="hero" id="hero">
+        <h1 class="tagline" data-i18n="tagline">Where can I watch it?</h1>
+        <p class="intro" data-i18n="intro">
+          Type a movie name to see the best legal place to watch it in Bangladesh. Free options come first.
+        </p>
+        <form class="search" id="search-form" role="search" action="/" method="get">
+          <label class="visually-hidden" for="q" data-i18n="searchLabel">Movie name</label>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="search"
+            maxlength="100"
+            placeholder="Movie name, like Hawa"
+          />
+          <button type="submit" data-i18n="searchButton">Search</button>
+        </form>
+      </section>
+
+      <div id="view" class="view" tabindex="-1"></div>
+    </main>
+
+    <footer class="site-footer">
+      <p data-i18n="footerLegal">
+        Kothay Dekhbo only points to licensed platforms. It doesn’t host videos or link to unauthorised streams.
+      </p>
+      <p>
+        <span data-i18n="footerTmdb">Movie data from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+        <span data-i18n="footerJustWatch">Streaming availability from JustWatch.</span>
+      </p>
+    </footer>
+
+    <p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

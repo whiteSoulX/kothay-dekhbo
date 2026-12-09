@@ -1,0 +1,16 @@
+{
+  "name": "kothay-dekhbo",
+  "version": "1.0.0",
+  "description": "Find the best legal place to watch any movie in Bangladesh. Free options first.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "demo": "MOCK=1 node server.js",
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}
