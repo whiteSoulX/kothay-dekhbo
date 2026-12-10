@@ -81,38 +81,66 @@ const QUALIFIED =
   /\b(?:(?:bangla|bengali|hindi|dubbed|south|indian|tamil|telugu|malayalam|kannada|new|latest|eid|full|hd|web|superhit|super hit|blockbuster|romantic|action|comedy|short)\s+)+(?:natok|movie|film|flim|cinema|drama|telefilm|series)\b(?:\s+\d{4})?/gi;
 const TRAILING = /\b(?:19|20)\d{2}\b|\bnew(?:ly)?\s+released\b|\b(?:natok|movie|drama|series|telefilm)\s+\d{4}\b|\bep(?:isode)?\.?\s*\d+(?:\s*-\s*\d+)?\b|\b(?:full hd|hd|4k|official|exclusive(?:ly)?|watch)\b/gi;
 const NOISE_BN = /(ফুল মুভি|বাংলা সিনেমা|বাংলা ছবি|নতুন নাটক|বাংলা নাটক|ঈদের নাটক|পর্ব\s*[০-৯\d]+)/g;
-const PROMO_PART = /(superhit|super hit|blockbuster|exclusive(ly)?\s+on)/i;
+const PROMO_PART = new RegExp(
+  [
+    'superhit', 'super hit', 'blockbuster', 'सुपरहिट', 'birthday special', 'exclusive(ly)?\\s+on',
+    '\\b(?:action|comedy|romantic|romance|family|horror|thriller|drama|crime|suspense)(?:\\s+(?:action|comedy|romantic|romance|family|horror|thriller|drama|crime|suspense))*\\s+(?:movie|film)\\b',
+  ].join('|'),
+  'i',
+);
+const GENRE_ONLY = /^(?:(?:new|south|action|comedy|romantic|romance|family|horror|thriller|drama|crime|suspense|hindi|dubbed)\s*)+$/i;
+const DUBBED = /\b(?:(?:south\s+)?hindi\s+dubbed|dubbed)\b/gi;
 
-function cleanPart(part, channelName) {
+const hasBn = (p) => /[ঀ-৿]/.test(p);
+const hasDeva = (p) => /[ऀ-ॿ]/.test(p);
+const titleCase = (p) =>
+  /[a-z]/.test(p) || p.length < 4 ? p : p.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, sp, c) => sp + c.toUpperCase());
+
+function cleanPart(part, channelName, lang) {
+  // "Naga Chaitanya Aur Pooja Hegde Ki Movie Love Action Dhamaka" -> "Love Action Dhamaka"
+  part = part.replace(/^.*?\b(?:ki|ka|ke)\s+(?:movie|film)\s+(?=\S)/i, '');
   if (PROMO_PART.test(part)) return '';
   if (channelName && part.toLowerCase().includes(channelName.toLowerCase())) return '';
-  return part
+  const cleaned = part
     .replace(/^[^\p{L}\p{N}]+/u, '')
     .replace(QUALIFIED, '')
+    .replace(DUBBED, '')
     .replace(TRAILING, '')
     .replace(NOISE_BN, '')
     .replace(/\b[A-Z][a-z]+ Team\b/g, '')
-    .replace(/[()[\],:!]+/g, ' ')
+    .replace(/[()[\],!]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s.:'&-]/gu, ' ')
     .replace(/\s+/g, ' ')
+    .replace(/[\s:.-]+$/, '')
     .trim();
+  // Hindi channels lead with labels like "Family Comedy Drama"; on Bangla
+  // channels the same words are usually the natok's real name.
+  return lang === 'hi' && GENRE_ONLY.test(cleaned) ? '' : titleCase(cleaned);
 }
 
-function splitTitle(raw, channelName) {
+function splitTitle(raw, channelName, lang = 'bn') {
   const parts = raw
     .split(SEPARATORS)
-    .map((p) => cleanPart(p || '', channelName))
-    .filter((p) => p.length >= 2 && !/^\d+$/.test(p));
-  const hasBn = (p) => /[ঀ-৿]/.test(p);
-  // Titles are usually "Name | বাংলা নাম | cast…". The first part is the name;
-  // the second is kept only when it's the Bangla spelling of a Latin name.
-  const title = parts[0] || raw.split('|')[0].trim();
-  const titleBn = parts[1] && !hasBn(title) && hasBn(parts[1]) ? parts[1] : null;
+    .map((p) => ({ text: cleanPart(p || '', channelName, lang), cast: /,|&/.test(p || '') }))
+    .filter((p) => p.text.length >= 2 && !/^\d+$/.test(p.text));
+  // Titles are usually "Name | বাংলা নাম | cast…". The first part is the name.
+  let title = parts[0]?.text || raw.split('|')[0].trim();
+  // Hindi channels often lead with the Devanagari title and put the Latin one
+  // later; most visitors here read Latin script more easily than Devanagari.
+  if (hasDeva(title)) {
+    const latin = parts.slice(1).find((p) => !p.cast && !hasDeva(p.text) && !hasBn(p.text));
+    if (latin) title = latin.text;
+  }
+  // The second part is kept only when it's the Bangla spelling of a Latin name.
+  const second = parts[1]?.text;
+  const titleBn = second && !hasBn(title) && hasBn(second) ? second : null;
   const ep = /\bep(?:isode)?\.?\s*(\d{1,3})\b|পর্ব\s*([০-৯\d]{1,3})/i.exec(raw);
   const episode = ep ? Number(String(ep[1] || ep[2]).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))) : null;
+  const names = [title, ...parts.map((p) => p.text).filter((n) => n !== title)].slice(0, 3);
   return {
     title: title.slice(0, 120),
     titleBn: titleBn ? titleBn.slice(0, 120) : null,
-    names: parts.slice(0, 3).map((n) => n.slice(0, 120)),
+    names: names.map((n) => n.slice(0, 120)),
     episode,
   };
 }
@@ -136,7 +164,7 @@ function classify(channel, rawTitle, seconds) {
 function makeItem(channel, v) {
   const kind = classify(channel, v.rawTitle, v.seconds);
   if (!kind) return null;
-  const { title, titleBn, names, episode } = splitTitle(v.rawTitle, channel.name);
+  const { title, titleBn, names, episode } = splitTitle(v.rawTitle, channel.name, channel.lang);
   return {
     id: v.id,
     kind,
