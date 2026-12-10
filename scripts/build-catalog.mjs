@@ -26,7 +26,7 @@ const UA = 'KothayDekhboCatalog/1.0 (+https://github.com/whiteSoulX/kothay-dekhb
 
 const EXCLUDE =
   /(trailer|teaser|promo|clips?\b|scene|\bsongs?\b|গান|music video|lyric|#shorts|\bshorts?\b|behind the scenes?|\bbts\b|making of|interview|reaction|\blive\b|highlights|press conference|reels?\b|status video|funny video|best of)/i;
-const MOVIE_WORDS = /(full\s*movie|full\s*film|ফুল\s*মুভি|পূর্ণদৈর্ঘ্য|bangla\s*movie|বাংলা\s*(সিনেমা|ছবি)|dubbed|ডাবিং)/i;
+const MOVIE_WORDS = /(full\s*movie|full\s*film|hindi\s+dubbed|full\s+hindi|ফুল\s*মুভি|পূর্ণদৈর্ঘ্য|bangla\s*movie|বাংলা\s*(সিনেমা|ছবি)|dubbed|ডাবিং)/i;
 const NATOK_WORDS =
   /(natok|নাটক|drama|telefilm|টেলিফিল্ম|web\s*series|ওয়েব\s*সিরিজ|\bep(isode)?\.?\s*\d+|পর্ব|short\s*film)/i;
 
@@ -76,10 +76,10 @@ function isoDurationToSeconds(iso) {
 }
 
 // "Hawa | হাওয়া | Chanchal | Full Movie" -> { title: "Hawa", titleBn: "হাওয়া" }
-const SEPARATORS = /\s*[|｜│¦]+\s*|\s+[-–]\s+|\s*\((?:full\s*(?:natok|movie|drama|film)|official[^)]*|hd)\)\s*/i;
+const SEPARATORS = /\s*[|｜│¦()]+\s*|\s+[-–]\s+/;
 const QUALIFIED =
-  /\b(?:(?:bangla|bengali|new|latest|eid|full|hd|web|superhit|super hit|romantic|action|comedy|short)\s+)+(?:natok|movie|film|flim|cinema|drama|telefilm|series)\b(?:\s+\d{4})?/gi;
-const TRAILING = /\b(?:natok|movie|drama|series|telefilm)\s+\d{4}\b|\bep(?:isode)?\.?\s*\d+(?:\s*-\s*\d+)?\b|\b(?:full hd|hd|4k|official|exclusive(?:ly)?|watch)\b/gi;
+  /\b(?:(?:bangla|bengali|hindi|dubbed|south|indian|tamil|telugu|malayalam|kannada|new|latest|eid|full|hd|web|superhit|super hit|blockbuster|romantic|action|comedy|short)\s+)+(?:natok|movie|film|flim|cinema|drama|telefilm|series)\b(?:\s+\d{4})?/gi;
+const TRAILING = /\b(?:19|20)\d{2}\b|\bnew(?:ly)?\s+released\b|\b(?:natok|movie|drama|series|telefilm)\s+\d{4}\b|\bep(?:isode)?\.?\s*\d+(?:\s*-\s*\d+)?\b|\b(?:full hd|hd|4k|official|exclusive(?:ly)?|watch)\b/gi;
 const NOISE_BN = /(ফুল মুভি|বাংলা সিনেমা|বাংলা ছবি|নতুন নাটক|বাংলা নাটক|ঈদের নাটক|পর্ব\s*[০-৯\d]+)/g;
 const PROMO_PART = /(superhit|super hit|blockbuster|exclusive(ly)?\s+on)/i;
 
@@ -147,6 +147,7 @@ function makeItem(channel, v) {
     rawTitle: v.rawTitle.slice(0, 200),
     channelId: channel.id,
     channel: channel.name,
+    lang: channel.lang || 'bn',
     published: v.published || null,
     seconds: v.seconds ?? null,
     views: v.views ?? null,
@@ -293,7 +294,7 @@ async function main() {
   const catalog = {
     updated: now,
     source: mode,
-    channels: channels.map(({ id, name, owner, handle }) => ({ id, name, owner, handle })),
+    channels: channels.map(({ id, name, owner, handle, lang }) => ({ id, name, owner, handle, lang })),
     items,
   };
   await writeFile(OUT_FILE, `${JSON.stringify(catalog)}\n`);

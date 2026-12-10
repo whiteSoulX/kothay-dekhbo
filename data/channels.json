@@ -1,17 +1,133 @@
 {
-  "_note": "Only official channels run by the people who own the films and natoks. Before adding one, check that it belongs to the producer, label, TV channel or OTT platform itself. kind = what the channel mostly uploads.",
+  "_note": "Only official channels run by the people who own the films and natoks. Before adding one, check that it belongs to the producer, label, TV channel or OTT platform itself. kind = what the channel mostly uploads. lang = main language of the uploads (bn = Bangla, hi = Hindi, including Hindi-dubbed South Indian films).",
   "channels": [
-    { "id": "UCBkBeEMx8lGmqhTpZgx_a2w", "handle": "@AnupamMovies", "name": "Anupam Movies", "owner": "Anupam Recording Media", "kind": "movie" },
-    { "id": "UCvoC1eVphUAe7a0m-uuoPbg", "handle": "@BongoBDMovies", "name": "Bongo Movies", "owner": "Bongo Holdings", "kind": "movie" },
-    { "id": "UCqk3_x2FUhPHXU51wiR1IsA", "handle": "@GSeriesBanglaMovies", "name": "G Series Bangla Movies", "owner": "G-Series", "kind": "movie" },
-    { "id": "UC9nuJbEL-AMJLLqc2-ej8xQ", "handle": "@bongo-bd", "name": "Bongo", "owner": "Bongo Holdings", "kind": "natok" },
-    { "id": "UCOYO3aGLstUQQEGsy8PHU-g", "handle": "@BongoDramas", "name": "Bongo Dramas", "owner": "Bongo Holdings", "kind": "natok" },
-    { "id": "UCfjRxz-HBz_BhL_GpVJgRLg", "handle": "@cdchoicedrama", "name": "CD Choice Drama", "owner": "CD Choice", "kind": "natok" },
-    { "id": "UCEm3_CDVtH0uMtT5lrM5nTQ", "handle": "@gseriesbanglanatoktelefilm", "name": "G Series Bangla Natok", "owner": "G-Series", "kind": "natok" },
-    { "id": "UC7VrN38YkMmdr1hFrdaICAA", "handle": "@dhrubatv", "name": "Dhruba TV", "owner": "Dhruba TV", "kind": "natok" },
-    { "id": "UCTJwrpjIWnQUhSXHgsIZPpw", "handle": "@eaglepremierstation", "name": "Eagle Premier Station", "owner": "Eagle Music", "kind": "natok" },
-    { "id": "UCKRdwLxk_hBeiziMdNxDuoA", "handle": "@EagleBanglaNatokOfficial", "name": "Eagle Bangla Natok", "owner": "Eagle Music", "kind": "natok" },
-    { "id": "UCsjSRfeVFmJcps2Bki1dRCw", "handle": "@ntvnatok", "name": "NTV Natok", "owner": "NTV", "kind": "natok" },
-    { "id": "UC2PvBto6gvSLVub6CdwaivA", "handle": "@rtvdrama", "name": "Rtv Drama", "owner": "Rtv", "kind": "natok" }
+    {
+      "id": "UCBkBeEMx8lGmqhTpZgx_a2w",
+      "handle": "@AnupamMovies",
+      "name": "Anupam Movies",
+      "owner": "Anupam Recording Media",
+      "kind": "movie",
+      "lang": "bn"
+    },
+    {
+      "id": "UCvoC1eVphUAe7a0m-uuoPbg",
+      "handle": "@BongoBDMovies",
+      "name": "Bongo Movies",
+      "owner": "Bongo Holdings",
+      "kind": "movie",
+      "lang": "bn"
+    },
+    {
+      "id": "UCqk3_x2FUhPHXU51wiR1IsA",
+      "handle": "@GSeriesBanglaMovies",
+      "name": "G Series Bangla Movies",
+      "owner": "G-Series",
+      "kind": "movie",
+      "lang": "bn"
+    },
+    {
+      "id": "UC9nuJbEL-AMJLLqc2-ej8xQ",
+      "handle": "@bongo-bd",
+      "name": "Bongo",
+      "owner": "Bongo Holdings",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCOYO3aGLstUQQEGsy8PHU-g",
+      "handle": "@BongoDramas",
+      "name": "Bongo Dramas",
+      "owner": "Bongo Holdings",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCfjRxz-HBz_BhL_GpVJgRLg",
+      "handle": "@cdchoicedrama",
+      "name": "CD Choice Drama",
+      "owner": "CD Choice",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCEm3_CDVtH0uMtT5lrM5nTQ",
+      "handle": "@gseriesbanglanatoktelefilm",
+      "name": "G Series Bangla Natok",
+      "owner": "G-Series",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UC7VrN38YkMmdr1hFrdaICAA",
+      "handle": "@dhrubatv",
+      "name": "Dhruba TV",
+      "owner": "Dhruba TV",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCTJwrpjIWnQUhSXHgsIZPpw",
+      "handle": "@eaglepremierstation",
+      "name": "Eagle Premier Station",
+      "owner": "Eagle Music",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCKRdwLxk_hBeiziMdNxDuoA",
+      "handle": "@EagleBanglaNatokOfficial",
+      "name": "Eagle Bangla Natok",
+      "owner": "Eagle Music",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCsjSRfeVFmJcps2Bki1dRCw",
+      "handle": "@ntvnatok",
+      "name": "NTV Natok",
+      "owner": "NTV",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UC2PvBto6gvSLVub6CdwaivA",
+      "handle": "@rtvdrama",
+      "name": "Rtv Drama",
+      "owner": "Rtv",
+      "kind": "natok",
+      "lang": "bn"
+    },
+    {
+      "id": "UCBOmfqgTZi7yDp4-3Lr_3lA",
+      "handle": "@shemaroomovies",
+      "name": "Shemaroo Movies",
+      "owner": "Shemaroo Entertainment",
+      "kind": "movie",
+      "lang": "hi"
+    },
+    {
+      "id": "UCyoXW-Dse7fURq30EWl_CUA",
+      "handle": "@goldminestelefilms",
+      "name": "Goldmines",
+      "owner": "Goldmines Telefilms",
+      "kind": "movie",
+      "lang": "hi"
+    },
+    {
+      "id": "UCs570zdFq_NNA5OcV8chnHw",
+      "handle": "@goldmineshindi",
+      "name": "Goldmines Movies",
+      "owner": "Goldmines Telefilms",
+      "kind": "movie",
+      "lang": "hi"
+    },
+    {
+      "id": "UCvUctuMp58UD_kQtcWcNCjw",
+      "handle": "@goldminespremiere",
+      "name": "Goldmines Premiere",
+      "owner": "Goldmines Telefilms",
+      "kind": "movie",
+      "lang": "hi"
+    }
   ]
 }

@@ -2,7 +2,8 @@
 
 Watch Bangla films and natoks **free, right on the site**, from the official YouTube channels of the people who own them. For anything else, type a movie name and see the best **legal** place to watch it in Bangladesh, with free options first.
 
-- **Free to watch here.** Full movies and natoks uploaded free by official channels (Bongo, Anupam, G-Series, CD Choice, Dhruba TV, Eagle, NTV, Rtv and others) play in an embedded player on `/watch/{videoId}`. The list of channels is in `data/channels.json`.
+- **Every country's films.** Search covers all of TMDB, so Hollywood, Bollywood, Telugu, Tamil, Malayalam, Korean, Japanese, Chinese and anime titles all show up with director, writers, cast and year. The home page has a row for each, and `/browse` filters by country and genre.
+- **Free to watch here.** Full movies and natoks uploaded free by official channels (Bongo, Anupam, G-Series, CD Choice, Dhruba TV, Eagle, NTV, Rtv, plus Shemaroo and Goldmines for Hindi and Hindi-dubbed South Indian films) play in an embedded player on `/watch/{videoId}`. The list of channels is in `data/channels.json`.
 
 - Uses TMDB for search, posters and details, and JustWatch data (through TMDB) for confirmed availability in Bangladesh.
 - Uses a curated list of Bangladeshi and global platforms: Toffee, Bongo, Chorki, Bioscope+, iScreen, Binge, Hoichoi, Netflix, Prime Video, HBO Max, Apple TV and Google TV.

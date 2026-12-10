@@ -2,10 +2,12 @@ import { t, num, getLang, setLang, languageName } from './i18n.js';
 import { rankOptions } from './rank.js';
 import { searchUrl } from './platforms.js';
 import { loadCatalog, searchCatalog, findMovie, byKind, fromChannel, formatDuration } from './catalog.js';
+import { REGIONS, GENRES, HOME_REGIONS, regionById, discoverParams } from './sections.js';
 
 const IMG = 'https://image.tmdb.org/t/p/';
 const YT_THUMB = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 const YT_ID = /^[\w-]{11}$/;
+const DETAIL = { append_to_response: 'videos,watch/providers,credits', language: 'en-US' };
 const $ = (sel, root = document) => root.querySelector(sel);
 
 const view = $('#view');
@@ -66,6 +68,13 @@ function currentRoute() {
   if (movie) return { name: 'movie', id: movie[1] };
   const watch = url.pathname.match(/^\/watch\/([\w-]{11})/);
   if (watch) return { name: 'watch', id: watch[1] };
+  if (url.pathname === '/browse') {
+    return {
+      name: 'browse',
+      region: url.searchParams.get('region') || 'world',
+      genre: Number(url.searchParams.get('genre')) || null,
+    };
+  }
   const q = (url.searchParams.get('q') || '').trim();
   if (q) return { name: 'search', q };
   return { name: 'home' };
@@ -94,6 +103,7 @@ async function render() {
     if (route.name === 'home') await renderHome(token);
     else if (route.name === 'search') await renderSearch(route.q, token);
     else if (route.name === 'watch') await renderWatch(route.id, token);
+    else if (route.name === 'browse') await renderBrowse(route, token);
     else await renderMovie(route.id, token);
   } catch (err) {
     if (token === renderToken) renderError(err);
@@ -113,19 +123,79 @@ function poster(m, size) {
 
 function card(m) {
   const year = yearOf(m);
-  return `<li><a class="card" href="/movie/${m.id}" data-nav>
+  return `<li><a class="card" href="/movie/${m.id}" data-nav data-movie="${m.id}">
     ${poster(m, 'w342')}
     <span class="card-title">${esc(m.title)}</span>
     <span class="card-meta">${year ? `<span>${num(year)}</span>` : ''}<span>${esc(languageName(m.original_language))}</span></span>
+    <span class="card-people"></span>
   </a></li>`;
+}
+
+// ---------- cast and crew ----------
+
+function people(credits) {
+  const crew = credits?.crew || [];
+  const unique = (list) => [...new Set(list)];
+  const directors = unique(crew.filter((c) => c.job === 'Director').map((c) => c.name));
+  const writers = unique(
+    crew
+      .filter((c) => c.department === 'Writing' && ['Screenplay', 'Writer', 'Story', 'Novel', 'Author', 'Characters', 'Original Story'].includes(c.job))
+      .map((c) => c.name),
+  );
+  const cast = (credits?.cast || []).slice().sort((a, b) => a.order - b.order);
+  return { directors, writers, cast };
+}
+
+// Fills in director and stars on poster cards as they scroll into view.
+const peopleCache = new Map();
+let peopleQueue = Promise.resolve();
+const cardObserver =
+  'IntersectionObserver' in window
+    ? new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            cardObserver.unobserve(entry.target);
+            fillPeople(entry.target);
+          }
+        },
+        { rootMargin: '200px' },
+      )
+    : null;
+
+function fillPeople(cardEl) {
+  const id = cardEl.dataset.movie;
+  const slot = cardEl.querySelector('.card-people');
+  if (!id || !slot) return;
+  if (!peopleCache.has(id)) {
+    // One request at a time keeps the API calls gentle on slow connections.
+    peopleCache.set(id, (peopleQueue = peopleQueue.then(() => api(`movie/${id}`, DETAIL)).catch(() => null)));
+  }
+  peopleCache.get(id).then((m) => {
+    if (!m || !slot.isConnected) return;
+    const { directors, cast } = people(m.credits);
+    const stars = cast.slice(0, 2).map((c) => c.name);
+    const parts = [];
+    if (directors.length) parts.push(t('dirShort', { names: directors.slice(0, 1).join('') }));
+    if (stars.length) parts.push(stars.join(', '));
+    slot.textContent = parts.join('. ');
+  });
+}
+
+function watchCards() {
+  if (!cardObserver) return;
+  for (const el of view.querySelectorAll('.card[data-movie]')) cardObserver.observe(el);
 }
 
 const skeletons = (n) => Array.from({ length: n }, () => '<li><span class="card card--skeleton"><span class="poster"></span></span></li>').join('');
 
-function rail(id, title, items) {
+function rail(id, title, items, moreHref = '') {
   if (items && !items.length) return '';
   return `<section class="rail" aria-labelledby="rail-${id}">
-    <h2 class="section-title" id="rail-${id}">${esc(title)}</h2>
+    <div class="rail-head">
+      <h2 class="section-title" id="rail-${id}">${esc(title)}</h2>
+      ${moreHref ? `<a class="rail-more" href="${moreHref}" data-nav>${esc(t('seeAll'))}</a>` : ''}
+    </div>
     <ol class="rail-list"${items ? '' : ' aria-busy="true"'}>${items ? items.slice(0, 18).map(card).join('') : skeletons(8)}</ol>
   </section>`;
 }
@@ -249,12 +319,113 @@ async function renderHome(token) {
   ]);
   if (isStale(token)) return;
   const cat = catalog.value || { items: [] };
-  const free = videoRail('free-movies', t('freeMovies'), byKind(cat, 'movie'), t('freeNote')) + videoRail('free-natoks', t('freeNatoks'), byKind(cat, 'natok'));
+  const free =
+    videoRail('free-movies', t('freeMovies'), byKind(cat, 'movie', 18, 'bn'), t('freeNote')) +
+    videoRail('free-natoks', t('freeNatoks'), byKind(cat, 'natok', 18, 'bn')) +
+    videoRail('free-hindi', t('freeHindi'), byKind(cat, 'movie', 18, 'hi'));
   if (!free && trending.status === 'rejected' && bangla.status === 'rejected') throw trending.reason;
+  const regionRails = HOME_REGIONS.filter((id) => id !== 'bangla').map((id) => regionRailShell(regionById(id))).join('');
   view.innerHTML =
     free +
     rail('trending', t('trending'), trending.value?.results || []) +
-    rail('bangla', t('popularBangla'), bangla.value?.results || []);
+    rail('bangla', t('popularBangla'), bangla.value?.results || [], '/browse?region=bangla') +
+    regionRails;
+  watchCards();
+  loadRegionRails(token);
+}
+
+function regionRailShell(region) {
+  const label = region.label[getLang()];
+  return `<section class="rail" data-region="${region.id}" aria-labelledby="rail-${region.id}">
+    <div class="rail-head">
+      <h2 class="section-title" id="rail-${region.id}">${esc(label)}</h2>
+      <a class="rail-more" href="/browse?region=${region.id}" data-nav>${esc(t('seeAll'))}</a>
+    </div>
+    <ol class="rail-list" aria-busy="true">${skeletons(8)}</ol>
+  </section>`;
+}
+
+// Region rows load as they come into view, so the first screen stays fast.
+function loadRegionRails(token) {
+  const shells = [...view.querySelectorAll('.rail[data-region]')];
+  const load = async (el) => {
+    const region = regionById(el.dataset.region);
+    try {
+      const data = await api('discover/movie', discoverParams(region));
+      if (isStale(token) || !el.isConnected) return;
+      const items = (data.results || []).filter((m) => m.poster_path || data.results.length < 6).slice(0, 18);
+      if (!items.length) return el.remove();
+      const list = el.querySelector('.rail-list');
+      list.innerHTML = items.map(card).join('');
+      list.removeAttribute('aria-busy');
+      for (const c of list.querySelectorAll('.card[data-movie]')) cardObserver?.observe(c);
+    } catch {
+      el.remove();
+    }
+  };
+  if (!('IntersectionObserver' in window)) return shells.forEach(load);
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        io.unobserve(e.target);
+        load(e.target);
+      }
+    },
+    { rootMargin: '400px' },
+  );
+  shells.forEach((el) => io.observe(el));
+}
+
+async function renderBrowse(route, token) {
+  const region = regionById(route.region);
+  const genre = GENRES.find((g) => g.id === route.genre) || null;
+  const lang = getLang();
+  const heading = genre ? t('browseHeadingGenre', { region: region.label[lang], genre: genre[lang] }) : region.label[lang];
+  document.title = `${heading} | ${t('pageTitle')}`;
+  const chip = (href, label, active) =>
+    `<li><a class="chip${active ? ' is-active' : ''}" href="${href}" data-nav${active ? ' aria-current="page"' : ''}>${esc(label)}</a></li>`;
+  const regionChips = REGIONS.map((r) =>
+    chip(`/browse?region=${r.id}${genre ? `&genre=${genre.id}` : ''}`, r.label[lang], r.id === region.id),
+  ).join('');
+  const genreChips =
+    chip(`/browse?region=${region.id}`, t('allGenres'), !genre) +
+    GENRES.map((g) => chip(`/browse?region=${region.id}&genre=${g.id}`, g[lang], genre && g.id === genre.id)).join('');
+  view.innerHTML = `<section class="browse">
+    <h2 class="browse-title">${esc(heading)}</h2>
+    <nav aria-label="${esc(t('filterCountry'))}"><ul class="chips">${regionChips}</ul></nav>
+    <nav aria-label="${esc(t('filterGenre'))}"><ul class="chips chips--genre">${genreChips}</ul></nav>
+    <ol class="grid" id="browse-grid" aria-busy="true">${skeletons(12)}</ol>
+    <p class="browse-more"></p>
+  </section>`;
+  await loadBrowsePage(region, genre, 1, token, true);
+}
+
+async function loadBrowsePage(region, genre, page, token, replace) {
+  const grid = view.querySelector('#browse-grid');
+  const more = view.querySelector('.browse-more');
+  const data = await api('discover/movie', discoverParams(region, { genre: genre?.id, page }));
+  if (isStale(token) || !grid) return;
+  const items = data.results || [];
+  if (replace) grid.innerHTML = '';
+  grid.removeAttribute('aria-busy');
+  if (replace && !items.length) {
+    grid.outerHTML = `<p class="empty">${esc(t('browseEmpty'))}</p>`;
+    more.innerHTML = '';
+    return;
+  }
+  grid.insertAdjacentHTML('beforeend', items.map(card).join(''));
+  watchCards();
+  const hasMore = page < Math.min(data.total_pages || 1, 20);
+  more.innerHTML = hasMore ? `<button type="button" class="btn-secondary" data-more="${page + 1}">${esc(t('loadMore'))}</button>` : '';
+  more.onclick = (e) => {
+    const btn = e.target.closest('[data-more]');
+    if (!btn) return;
+    btn.disabled = true;
+    loadBrowsePage(region, genre, Number(btn.dataset.more), token, false).catch(() => {
+      btn.disabled = false;
+    });
+  };
 }
 
 async function renderSearch(q, token) {
@@ -272,8 +443,9 @@ async function renderSearch(q, token) {
   }
   view.innerHTML = `<section class="results">${heading}
     ${free.length ? `<h3 class="results-sub">${esc(t('freeResults'))}</h3><ol class="vgrid">${free.map(videoCard).join('')}</ol>` : ''}
-    ${items.length ? `<h3 class="results-sub">${esc(t('whereResults'))}</h3><ol class="grid">${items.map(card).join('')}</ol>` : ''}
+    ${items.length ? `<h3 class="results-sub">${esc(t(free.length ? 'whereResults' : 'allResults'))}</h3><ol class="grid">${items.map(card).join('')}</ol>` : ''}
   </section>`;
+  watchCards();
 }
 
 async function renderWatch(id, token) {
@@ -323,7 +495,7 @@ async function renderWatch(id, token) {
 
 async function renderMovie(id, token) {
   view.innerHTML = `<p class="status">${esc(t('loading'))}</p>`;
-  const m = await api(`movie/${id}`, { append_to_response: 'videos,watch/providers', language: 'en-US' });
+  const m = await api(`movie/${id}`, DETAIL);
   if (isStale(token)) return;
   if (!m || m.success === false || !m.id) throw Object.assign(new Error('Not found'), { status: 404 });
   lastMovie = m;
@@ -345,6 +517,29 @@ async function renderMovie(id, token) {
       ? `<p class="movie-original" lang="${esc(m.original_language)}">${esc(m.original_title)}</p>`
       : '';
   const trailer = pickTrailer(m.videos?.results);
+  const crew = people(m.credits);
+  const line = (label, names) =>
+    names.length ? `<div class="credit"><dt>${esc(label)}</dt><dd>${esc(listJoin(names))}</dd></div>` : '';
+  const crewLines =
+    crew.directors.length || crew.writers.length || crew.cast.length
+      ? `<dl class="credits">
+          ${line(t(crew.directors.length > 1 ? 'directors' : 'director'), crew.directors.slice(0, 3))}
+          ${line(t('writers'), crew.writers.slice(0, 4))}
+          ${line(t('starring'), crew.cast.slice(0, 4).map((c) => c.name))}
+        </dl>`
+      : '';
+  const castList = crew.cast.length
+    ? `<section class="cast">
+        <h2 class="section-title">${esc(t('castHeading'))}</h2>
+        <ul class="cast-list">${crew.cast
+          .slice(0, 16)
+          .map(
+            (c) =>
+              `<li><span class="cast-name">${esc(c.name)}</span>${c.character ? `<span class="cast-role">${esc(c.character)}</span>` : ''}</li>`,
+          )
+          .join('')}</ul>
+      </section>`
+    : '';
 
   document.title = `${m.title} | ${t('pageTitle')}`;
   view.innerHTML = `
@@ -356,6 +551,7 @@ async function renderMovie(id, token) {
         ${original}
         <ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
         ${genres.length ? `<p class="genres">${esc(genres.join(', '))}</p>` : ''}
+        ${crewLines}
       </header>
       <div class="movie-ticket">${freeHere ? watchTicket(freeHere) : ticket(ranked.best, m.title)}</div>
       <div class="movie-rest">
@@ -370,6 +566,7 @@ async function renderMovie(id, token) {
           </div>
           <div class="trailer-slot"></div>
         </section>
+        ${castList}
       </div>
     </article>`;
 }

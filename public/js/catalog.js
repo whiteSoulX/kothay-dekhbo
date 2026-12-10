@@ -63,8 +63,8 @@ export function findMovie(catalog, movie) {
   );
 }
 
-export function byKind(catalog, kind, limit = 18) {
-  return catalog.items.filter((it) => it.kind === kind).slice(0, limit);
+export function byKind(catalog, kind, limit = 18, lang = null) {
+  return catalog.items.filter((it) => it.kind === kind && (!lang || (it.lang || 'bn') === lang)).slice(0, limit);
 }
 
 export function fromChannel(catalog, channelId, exceptId, limit = 12) {
