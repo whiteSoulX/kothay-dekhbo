@@ -35,7 +35,7 @@ const FILTERS = [
   { id: 'fully-free', test: (e) => e.cost === 'free' || e.cost === 'ads' },
   { id: 'no-signup', test: (e) => e.tags.includes('no-signup') },
   { id: 'app', test: (e) => e.tags.includes('app') },
-  { id: 'working', test: (e) => !e.check || e.check.status !== 'down' },
+  { id: 'working', test: (e) => !e.check || !['down', 'unverified'].includes(e.check.status) },
 ];
 
 const DAY = 864e5;
@@ -105,7 +105,7 @@ export function renderDirectory(view, dir, { filter = null, query = '', catalogC
       (!active || active.test(e, starred)) &&
       (!q || `${e.name} ${e.note.en} ${e.note.bn} ${e.tags.join(' ')}`.toLowerCase().includes(q)),
   );
-  const up = dir.entries.filter((e) => e.check && e.check.status !== 'down').length;
+  const up = dir.entries.filter((e) => e.check && ['up', 'slow'].includes(e.check.status)).length;
 
   const sections = dir.categories
     .map((cat) => {

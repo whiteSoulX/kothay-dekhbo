@@ -1295,6 +1295,10 @@ a.btn-secondary {
 .status--slow::before {
   background: #d99a00;
 }
+.status--unverified::before {
+  background: transparent;
+  border: 2px solid var(--ink-2);
+}
 .status--down {
   color: #c0392b;
 }

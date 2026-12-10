@@ -1,6 +1,6 @@
 // Service worker: makes Kothay Dekhbo installable and quick to reopen.
 // App files are cached; data and API calls always try the network first.
-const VERSION = 'kd-v3';
+const VERSION = 'kd-v4';
 const SHELL = [
   '/',
   '/styles.css',

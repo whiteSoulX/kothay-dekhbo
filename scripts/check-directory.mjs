@@ -2,7 +2,8 @@
 // public/data/directory.json with a status for each one:
 //   up      the site answered normally
 //   slow    it answered, but took more than 6 seconds
-//   down    it didn't answer, or answered with an error
+//   unverified  it failed once (could be blocking our server abroad)
+//   down    it failed two checks in a row
 // Run: node scripts/check-directory.mjs   (add --offline to skip the checks)
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -58,9 +59,13 @@ async function main() {
       continue;
     }
     const result = await check(entry.url);
+    // One failed check can just mean the site blocked our server abroad, so a
+    // source is only called "down" after failing two checks in a row.
+    const fails = result.status === 'down' ? (old?.check?.fails || 0) + 1 : 0;
+    if (result.status === 'down' && fails < 2) result.status = 'unverified';
     // "up since" lets the page say how long a source has been working.
-    const upSince = result.status === 'down' ? null : old?.check?.upSince || now;
-    entries.push({ ...entry, check: { ...result, checkedAt: now, upSince } });
+    const upSince = ['down', 'unverified'].includes(result.status) ? old?.check?.upSince || null : old?.check?.upSince || now;
+    entries.push({ ...entry, check: { ...result, fails, checkedAt: now, upSince } });
     console.log(`${result.status.padEnd(5)} ${String(result.code).padStart(3)} ${String(result.ms).padStart(6)}ms  ${entry.name}`);
   }
 
