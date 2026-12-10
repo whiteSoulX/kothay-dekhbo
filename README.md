@@ -1,11 +1,21 @@
 # Kothay Dekhbo · কোথায় দেখবো
 
-Type a movie name and see the best **legal** place to watch it in Bangladesh. Free options are ranked first.
+Watch Bangla films and natoks **free, right on the site**, from the official YouTube channels of the people who own them. For anything else, type a movie name and see the best **legal** place to watch it in Bangladesh, with free options first.
+
+- **Free to watch here.** Full movies and natoks uploaded free by official channels (Bongo, Anupam, G-Series, CD Choice, Dhruba TV, Eagle, NTV, Rtv and others) play in an embedded player on `/watch/{videoId}`. The list of channels is in `data/channels.json`.
 
 - Uses TMDB for search, posters and details, and JustWatch data (through TMDB) for confirmed availability in Bangladesh.
 - Uses a curated list of Bangladeshi and global platforms: Toffee, Bongo, Chorki, Bioscope+, iScreen, Binge, Hoichoi, Netflix, Prime Video, HBO Max, Apple TV and Google TV.
 - Has a Bangla/English toggle, works on mobile, and self-hosts its fonts.
 - Has no framework and no build step. The frontend is static, plus one serverless function.
+
+## The free-to-watch catalogue
+
+`scripts/build-catalog.mjs` reads the channels in `data/channels.json`, keeps only full movies and natoks (no songs, clips, trailers or Shorts), checks that each video can be embedded, and writes `public/data/catalog.json`. A GitHub Action (`.github/workflows/catalog.yml`) runs it every 6 hours and commits the result, which makes Vercel redeploy.
+
+- **Without a key**, it reads each channel's public feed (the latest 15 uploads). The catalogue grows over time because older items are kept and re-checked.
+- **With a YouTube Data API key**, it reads hundreds of uploads per channel with real durations and region blocks. Create a free key in Google Cloud Console (enable "YouTube Data API v3"), then add it in GitHub under **Settings → Secrets and variables → Actions** as `YOUTUBE_API_KEY`. A full run uses about 250 of the 10,000 free daily quota units.
+- **Adding a channel:** only add channels that belong to the film's producer, label, TV channel or OTT platform. Re-uploads by other people are piracy even when they're on YouTube.
 
 ## Run it locally
 
@@ -41,6 +51,10 @@ Any Node host works too, such as a VPS, Render or Railway. Run `npm start` with 
 - In Vercel, go to **Project → Settings → Domains**, add the domain, and set the DNS records it shows you at your registrar.
 - Vercel's edge network serves Bangladesh from nearby regions. Search results are cached at the edge for an hour and movie pages for 12 hours, so repeat visits are fast and don't use up your TMDB quota.
 
+## Adding Google AdSense
+
+Apply at adsense.google.com once the site has a few weeks of real traffic and its own domain. Google reviews the site first. When approved, add your `ads.txt` file to `public/`, add the AdSense script, and relax the Content-Security-Policy in `vercel.json` to allow Google's ad domains (`pagead2.googlesyndication.com`, `*.doubleclick.net`, `*.google.com`, `*.googlesyndication.com`). AdSense rules require the site to have its own content beyond embedded videos, so keep the search, where-to-watch and Bangla text features.
+
 ## Before you publish
 
 - **TMDB terms.** The TMDB API is free for **non-commercial** projects that credit TMDB. If you add ads or make money from the site, you need a commercial licence from TMDB (sales@themoviedb.org). Their attribution rules also ask for the TMDB logo. Download an approved logo from TMDB's branding page and add it next to the footer notice.
@@ -61,6 +75,10 @@ See `public/js/rank.js`. In short:
 
 ```
 api/tmdb.js          Vercel function: proxies whitelisted TMDB requests
+data/channels.json   official YouTube channels used for free-to-watch videos
+scripts/build-catalog.mjs   builds public/data/catalog.json
+.github/workflows/catalog.yml   runs the catalogue builder every 6 hours
+public/js/catalog.js catalogue search and matching
 lib/tmdb.js          proxy logic (path + parameter whitelist, caching)
 lib/mock.js          demo films for MOCK=1
 server.js            local / VPS server, no dependencies

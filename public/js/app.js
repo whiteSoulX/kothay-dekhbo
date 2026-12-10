@@ -1,8 +1,11 @@
 import { t, num, getLang, setLang, languageName } from './i18n.js';
 import { rankOptions } from './rank.js';
 import { searchUrl } from './platforms.js';
+import { loadCatalog, searchCatalog, findMovie, byKind, fromChannel, formatDuration } from './catalog.js';
 
 const IMG = 'https://image.tmdb.org/t/p/';
+const YT_THUMB = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+const YT_ID = /^[\w-]{11}$/;
 const $ = (sel, root = document) => root.querySelector(sel);
 
 const view = $('#view');
@@ -61,6 +64,8 @@ function currentRoute() {
   const url = new URL(location.href);
   const movie = url.pathname.match(/^\/movie\/(\d{1,9})/);
   if (movie) return { name: 'movie', id: movie[1] };
+  const watch = url.pathname.match(/^\/watch\/([\w-]{11})/);
+  if (watch) return { name: 'watch', id: watch[1] };
   const q = (url.searchParams.get('q') || '').trim();
   if (q) return { name: 'search', q };
   return { name: 'home' };
@@ -88,6 +93,7 @@ async function render() {
   try {
     if (route.name === 'home') await renderHome(token);
     else if (route.name === 'search') await renderSearch(route.q, token);
+    else if (route.name === 'watch') await renderWatch(route.id, token);
     else await renderMovie(route.id, token);
   } catch (err) {
     if (token === renderToken) renderError(err);
@@ -122,6 +128,38 @@ function rail(id, title, items) {
     <h2 class="section-title" id="rail-${id}">${esc(title)}</h2>
     <ol class="rail-list"${items ? '' : ' aria-busy="true"'}>${items ? items.slice(0, 18).map(card).join('') : skeletons(8)}</ol>
   </section>`;
+}
+
+function videoCard(it) {
+  const label = it.episode ? t('episodeOf', { title: it.title, n: num(it.episode) }) : it.title;
+  return `<li><a class="vcard" href="/watch/${esc(it.id)}" data-nav>
+    <span class="thumb"><img src="${YT_THUMB(esc(it.id))}" alt="" loading="lazy" decoding="async" width="480" height="360">${
+      it.seconds ? `<span class="duration">${esc(num(formatDuration(it.seconds)))}</span>` : ''
+    }</span>
+    <span class="vcard-title"${it.titleBn ? '' : /[\u0980-\u09FF]/.test(label) ? ' lang="bn"' : ''}>${esc(label)}</span>
+    <span class="vcard-meta">${esc(it.channel)}</span>
+  </a></li>`;
+}
+
+function videoRail(id, title, items, note = '') {
+  if (!items || !items.length) return '';
+  return `<section class="rail rail--video" aria-labelledby="rail-${id}">
+    <h2 class="section-title" id="rail-${id}">${esc(title)}</h2>
+    ${note ? `<p class="rail-note">${esc(note)}</p>` : ''}
+    <ol class="rail-list">${items.map(videoCard).join('')}</ol>
+  </section>`;
+}
+
+function watchTicket(it) {
+  return `<div class="ticket ticket--watch">
+    <div class="ticket-main">
+      <p class="ticket-kicker">${esc(t('watchHereKicker'))}</p>
+      <p class="ticket-platform">${esc(t('watchHereName'))}</p>
+      <p class="ticket-note">${esc(t('watchHereNote', { channel: it.channel }))}</p>
+      <a class="ticket-cta" href="/watch/${esc(it.id)}" data-nav>${esc(t('playNow'))}</a>
+    </div>
+    <div class="ticket-stub"><span class="ticket-cost">${esc(t('cost.free'))}</span></div>
+  </div>`;
 }
 
 function linkFor(offer, title) {
@@ -204,13 +242,17 @@ function pickTrailer(videos = []) {
 async function renderHome(token) {
   document.title = t('pageTitle');
   view.innerHTML = rail('trending', t('trending'), null) + rail('bangla', t('popularBangla'), null);
-  const [trending, bangla] = await Promise.allSettled([
+  const [catalog, trending, bangla] = await Promise.allSettled([
+    loadCatalog(),
     api('trending/movie/week', { language: 'en-US' }),
     api('discover/movie', { with_original_language: 'bn', sort_by: 'popularity.desc', language: 'en-US' }),
   ]);
   if (isStale(token)) return;
-  if (trending.status === 'rejected' && bangla.status === 'rejected') throw trending.reason;
+  const cat = catalog.value || { items: [] };
+  const free = videoRail('free-movies', t('freeMovies'), byKind(cat, 'movie'), t('freeNote')) + videoRail('free-natoks', t('freeNatoks'), byKind(cat, 'natok'));
+  if (!free && trending.status === 'rejected' && bangla.status === 'rejected') throw trending.reason;
   view.innerHTML =
+    free +
     rail('trending', t('trending'), trending.value?.results || []) +
     rail('bangla', t('popularBangla'), bangla.value?.results || []);
 }
@@ -219,12 +261,64 @@ async function renderSearch(q, token) {
   document.title = `${q} | ${t('pageTitle')}`;
   const heading = `<h2 class="section-title">${esc(t('resultsFor', { q }))}</h2>`;
   view.innerHTML = `<section class="results">${heading}<p class="status">${esc(t('searching'))}</p></section>`;
-  const data = await api('search/movie', { query: q, language: 'en-US', page: '1' });
+  const [catalog, tmdb] = await Promise.allSettled([loadCatalog(), api('search/movie', { query: q, language: 'en-US', page: '1' })]);
   if (isStale(token)) return;
-  const items = data.results || [];
-  view.innerHTML = items.length
-    ? `<section class="results">${heading}<ol class="grid">${items.map(card).join('')}</ol></section>`
-    : `<section class="results">${heading}<p class="empty">${esc(t('noResults', { q }))}</p></section>`;
+  const free = catalog.value ? searchCatalog(catalog.value, q) : [];
+  const items = tmdb.value?.results || [];
+  if (tmdb.status === 'rejected' && !free.length) throw tmdb.reason;
+  if (!free.length && !items.length) {
+    view.innerHTML = `<section class="results">${heading}<p class="empty">${esc(t('noResults', { q }))}</p></section>`;
+    return;
+  }
+  view.innerHTML = `<section class="results">${heading}
+    ${free.length ? `<h3 class="results-sub">${esc(t('freeResults'))}</h3><ol class="vgrid">${free.map(videoCard).join('')}</ol>` : ''}
+    ${items.length ? `<h3 class="results-sub">${esc(t('whereResults'))}</h3><ol class="grid">${items.map(card).join('')}</ol>` : ''}
+  </section>`;
+}
+
+async function renderWatch(id, token) {
+  view.innerHTML = `<p class="status">${esc(t('loading'))}</p>`;
+  const catalog = await loadCatalog();
+  if (isStale(token)) return;
+  const it = catalog.byId.get(id);
+  if (!it || !YT_ID.test(it.id)) {
+    document.title = t('pageTitle');
+    view.innerHTML = `<div class="error"><p>${esc(t('videoNotFound'))}</p><a class="btn-secondary" href="/" data-nav>${esc(t('back'))}</a></div>`;
+    return;
+  }
+  lastMovie = { title: it.title };
+  document.title = `${it.title} | ${t('pageTitle')}`;
+  const label = it.episode ? t('episodeOf', { title: it.title, n: num(it.episode) }) : it.title;
+  const date = it.published ? new Date(it.published) : null;
+  const facts = [
+    it.seconds ? num(formatDuration(it.seconds)) : '',
+    date && !Number.isNaN(date.valueOf()) ? new Intl.DateTimeFormat(getLang() === 'bn' ? 'bn-BD' : 'en-GB', { dateStyle: 'medium' }).format(date) : '',
+    it.views ? t('views', { n: new Intl.NumberFormat(getLang() === 'bn' ? 'bn-BD' : 'en', { notation: 'compact' }).format(it.views) }) : '',
+  ].filter(Boolean);
+  const more = fromChannel(catalog, it.channelId, it.id);
+  const others = byKind(catalog, it.kind, 24).filter((x) => x.id !== it.id && x.channelId !== it.channelId).slice(0, 12);
+  view.innerHTML = `
+    <p class="movie-back"><a href="/" data-back>${esc(t('back'))}</a></p>
+    <article class="watch">
+      <div class="player" data-video="${esc(it.id)}">
+        <button type="button" class="player-start" data-play="${esc(it.id)}" aria-label="${esc(t('playNamed', { title: label }))}">
+          <img src="https://i.ytimg.com/vi/${esc(it.id)}/hqdefault.jpg" alt="">
+          <span class="player-button" aria-hidden="true"></span>
+        </button>
+      </div>
+      <header class="watch-info">
+        <h1 class="watch-title">${esc(label)}</h1>
+        ${it.titleBn ? `<p class="movie-original" lang="bn">${esc(it.titleBn)}</p>` : ''}
+        <p class="watch-source">${esc(t('officialUpload', { channel: it.channel }))}</p>
+        ${facts.length ? `<ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+        <div class="movie-actions">
+          <a class="btn-secondary" href="https://www.youtube.com/watch?v=${esc(it.id)}" target="_blank" rel="noopener noreferrer">${esc(t('openYouTube'))}</a>
+          <button type="button" class="btn-secondary" data-share>${esc(t('share'))}</button>
+        </div>
+      </header>
+    </article>
+    ${videoRail('channel', t('moreFrom', { channel: it.channel }), more)}
+    ${videoRail('more', t(it.kind === 'movie' ? 'freeMovies' : 'freeNatoks'), others)}`;
 }
 
 async function renderMovie(id, token) {
@@ -235,6 +329,9 @@ async function renderMovie(id, token) {
   lastMovie = m;
 
   const ranked = rankOptions(m, m['watch/providers']?.results || {});
+  const catalog = await loadCatalog();
+  if (isStale(token)) return;
+  const freeHere = findMovie(catalog, m);
   const year = yearOf(m);
   const facts = [
     year && num(year),
@@ -260,8 +357,9 @@ async function renderMovie(id, token) {
         <ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
         ${genres.length ? `<p class="genres">${esc(genres.join(', '))}</p>` : ''}
       </header>
-      <div class="movie-ticket">${ticket(ranked.best, m.title)}</div>
+      <div class="movie-ticket">${freeHere ? watchTicket(freeHere) : ticket(ranked.best, m.title)}</div>
       <div class="movie-rest">
+        ${freeHere && ranked.best ? `<section class="options"><h2 class="section-title">${esc(t('otherWays'))}</h2><ul class="option-list">${optionRow(ranked.best, m.title, ranked.best.confirmed ? ranked.best.type : ranked.best.platform.cost)}</ul></section>` : ''}
         ${options(ranked, m.title)}
         <section class="about">
           <h2 class="section-title">${esc(t('about'))}</h2>
@@ -356,6 +454,14 @@ document.addEventListener('click', (e) => {
     const slot = $('.trailer-slot');
     slot.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0" title="${esc(t('trailer'))}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     trailerBtn.hidden = true;
+    return;
+  }
+  const play = e.target.closest('[data-play]');
+  if (play) {
+    const id = play.dataset.play;
+    if (!YT_ID.test(id)) return;
+    const box = play.closest('.player');
+    box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1" title="${esc(document.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     return;
   }
   if (e.target.closest('[data-share]')) {
