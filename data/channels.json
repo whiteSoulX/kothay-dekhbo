@@ -128,6 +128,14 @@
       "owner": "Goldmines Telefilms",
       "kind": "movie",
       "lang": "hi"
+    },
+    {
+      "id": "UCGbshtvS9t-8CW11W7TooQg",
+      "handle": "@MuseAsia",
+      "name": "Muse Asia",
+      "owner": "Muse Communication",
+      "kind": "anime",
+      "lang": "ja"
     }
   ]
 }

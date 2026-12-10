@@ -10,6 +10,28 @@ Watch Bangla films and natoks **free, right on the site**, from the official You
 - Has a Bangla/English toggle, works on mobile, and self-hosts its fonts.
 - Has no framework and no build step. The frontend is static, plus one serverless function.
 
+## The free directory (`/free`)
+
+A legal answer to link lists like TBCPL. `data/directory.json` lists free and legal places to watch, grouped into Bangla, Hindi and South Indian, anime, Asian dramas, Hollywood and world cinema, classics and documentaries, and live TV, plus a "paid but legal" section. Features that link lists don't have:
+
+- **Automatic status:** `scripts/check-directory.mjs` opens every source every 6 hours and marks it Working, Slow or Down, with the time of the last check.
+- **Tags and filters:** cost (free, free with ads, some titles free), sign-up needed or not, has an app, plays on this site, working now.
+- **Plays here:** sources whose videos are in the catalogue link to a channel page where they play on this site.
+- **Stars:** visitors can star sources; stars stay in their browser, so no account is needed.
+- **Search inside the directory**, plus directory matches in the main search.
+- **FAQ**, and links to suggest a source or report a broken link (GitHub issues).
+
+Only add a source that owns or licenses what it shows.
+
+## Other features
+
+- **My list and Continue watching:** save films and videos, and pick up recently played videos. Stored on the device, so no account is needed.
+- **Free only:** a switch on search results that hides everything you'd have to pay for.
+- **Free alternatives:** when a film isn't free anywhere, its page suggests similar films that play free on the site.
+- **Dark mode**, which follows the device setting unless the visitor picks one.
+- **Installable app:** a service worker (`public/sw.js`) caches the app so it opens fast and can be added to a phone's home screen.
+- **Keyboard:** `/` or Ctrl/⌘+K jumps to search.
+
 ## The free-to-watch catalogue
 
 `scripts/build-catalog.mjs` reads the channels in `data/channels.json`, keeps only full movies and natoks (no songs, clips, trailers or Shorts), checks that each video can be embedded, and writes `public/data/catalog.json`. A GitHub Action (`.github/workflows/catalog.yml`) runs it every 6 hours and commits the result, which makes Vercel redeploy.

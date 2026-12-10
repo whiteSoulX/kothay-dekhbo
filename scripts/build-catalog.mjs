@@ -25,7 +25,7 @@ const RECHECK_AFTER_DAYS = 7;
 const UA = 'KothayDekhboCatalog/1.0 (+https://github.com/whiteSoulX/kothay-dekhbo)';
 
 const EXCLUDE =
-  /(trailer|teaser|promo|clips?\b|scene|\bsongs?\b|গান|music video|lyric|#shorts|\bshorts?\b|behind the scenes?|\bbts\b|making of|interview|reaction|\blive\b|highlights|press conference|reels?\b|status video|funny video|best of)/i;
+  /(trailer|teaser|promo|clips?\b|scene|\bsongs?\b|গান|music video|lyric|#shorts|\bshorts?\b|behind the scenes?|\bbts\b|making of|interview|reaction|\blive\b|highlights|press conference|reels?\b|status video|funny video|best of|\bpv\b|preview|opening theme|ending theme|creditless|recap|announcement|members?[- ]only)/i;
 const MOVIE_WORDS = /(full\s*movie|full\s*film|hindi\s+dubbed|full\s+hindi|ফুল\s*মুভি|পূর্ণদৈর্ঘ্য|bangla\s*movie|বাংলা\s*(সিনেমা|ছবি)|dubbed|ডাবিং)/i;
 const NATOK_WORDS =
   /(natok|নাটক|drama|telefilm|টেলিফিল্ম|web\s*series|ওয়েব\s*সিরিজ|\bep(isode)?\.?\s*\d+|পর্ব|short\s*film)/i;
@@ -120,6 +120,7 @@ function cleanPart(part, channelName, lang) {
 
 function splitTitle(raw, channelName, lang = 'bn') {
   const parts = raw
+    .replace(/\[[^\]]*\]|【[^】]*】|#\S+/g, ' ')
     .split(SEPARATORS)
     .map((p) => ({ text: cleanPart(p || '', channelName, lang), cast: /,|&/.test(p || '') }))
     .filter((p) => p.text.length >= 2 && !/^\d+$/.test(p.text));
@@ -150,11 +151,15 @@ function classify(channel, rawTitle, seconds) {
   if (EXCLUDE.test(rawTitle)) return null;
   const looksMovie = MOVIE_WORDS.test(rawTitle);
   const looksNatok = NATOK_WORDS.test(rawTitle);
-  if (seconds != null) {
+  if (seconds != null && channel.kind !== 'anime') {
     if (seconds < 18 * 60) return null; // clips, songs, shorts
     if (seconds >= 75 * 60 && (channel.kind === 'movie' || looksMovie)) return 'movie';
     if (seconds <= 4 * 3600) return looksMovie && seconds >= 60 * 60 ? 'movie' : 'natok';
     return null; // live streams and compilations
+  }
+  if (channel.kind === 'anime') {
+    if (seconds != null) return seconds >= 15 * 60 ? 'anime' : null;
+    return /\bep(?:isode)?\.?\s*\d+|\bepisode\b|full movie|\bmovie\b/i.test(rawTitle) ? 'anime' : null;
   }
   if (channel.kind === 'movie') return looksMovie ? 'movie' : null;
   if (looksMovie) return 'movie';

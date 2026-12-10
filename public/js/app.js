@@ -3,6 +3,8 @@ import { rankOptions } from './rank.js';
 import { searchUrl } from './platforms.js';
 import { loadCatalog, searchCatalog, findMovie, byKind, fromChannel, formatDuration } from './catalog.js';
 import { REGIONS, GENRES, HOME_REGIONS, regionById, discoverParams } from './sections.js';
+import { loadDirectory, renderDirectory, matchDirectory } from './directory.js';
+import { savedList, isSaved, toggleSaved, recentList, addRecent, clearRecent, toggleSource, savedTheme, saveTheme } from './store.js';
 
 const IMG = 'https://image.tmdb.org/t/p/';
 const YT_THUMB = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
@@ -21,6 +23,8 @@ let typingTimer = 0;
 let appNavigations = 0;
 let toastTimer = 0;
 let lastMovie = null;
+let currentVideo = null;
+let dirTimer = 0;
 
 // ---------- helpers ----------
 
@@ -68,6 +72,12 @@ function currentRoute() {
   if (movie) return { name: 'movie', id: movie[1] };
   const watch = url.pathname.match(/^\/watch\/([\w-]{11})/);
   if (watch) return { name: 'watch', id: watch[1] };
+  if (url.pathname === '/free') {
+    return { name: 'free', filter: url.searchParams.get('filter'), q: url.searchParams.get('q') || '' };
+  }
+  const channel = url.pathname.match(/^\/channel\/(UC[\w-]{22})/);
+  if (channel) return { name: 'channel', id: channel[1] };
+  if (url.pathname === '/saved') return { name: 'saved' };
   if (url.pathname === '/browse') {
     return {
       name: 'browse',
@@ -76,7 +86,7 @@ function currentRoute() {
     };
   }
   const q = (url.searchParams.get('q') || '').trim();
-  if (q) return { name: 'search', q };
+  if (q) return { name: 'search', q, freeOnly: url.searchParams.get('free') === '1' };
   return { name: 'home' };
 }
 
@@ -101,7 +111,10 @@ async function render() {
 
   try {
     if (route.name === 'home') await renderHome(token);
-    else if (route.name === 'search') await renderSearch(route.q, token);
+    else if (route.name === 'search') await renderSearch(route.q, token, route.freeOnly);
+    else if (route.name === 'free') await renderFree(route, token);
+    else if (route.name === 'channel') await renderChannel(route.id, token);
+    else if (route.name === 'saved') await renderSaved(token);
     else if (route.name === 'watch') await renderWatch(route.id, token);
     else if (route.name === 'browse') await renderBrowse(route, token);
     else await renderMovie(route.id, token);
@@ -309,6 +322,110 @@ function pickTrailer(videos = []) {
 
 // ---------- views ----------
 
+function savedRail() {
+  const saved = savedList();
+  if (!saved.length) return '';
+  const items = saved.slice(0, 18).map((s) =>
+    s.type === 'video'
+      ? `<li><a class="vcard" href="/watch/${esc(s.id)}" data-nav><span class="thumb"><img src="${YT_THUMB(esc(s.id))}" alt="" loading="lazy" width="480" height="360"></span><span class="vcard-title">${esc(s.title)}</span><span class="vcard-meta">${esc(s.sub || '')}</span></a></li>`
+      : card({ id: s.id, title: s.title, poster_path: s.image || null, release_date: s.sub || '', original_language: s.lang || '' }),
+  );
+  return `<section class="rail rail--video" aria-labelledby="rail-saved">
+    <div class="rail-head"><h2 class="section-title" id="rail-saved">${esc(t('myList'))}</h2><a class="rail-more" href="/saved" data-nav>${esc(t('seeAll'))}</a></div>
+    <ol class="rail-list">${items.join('')}</ol>
+  </section>`;
+}
+
+// A TBCPL-style shortcut row on the home page into the free directory.
+async function directoryStrip() {
+  const dir = await loadDirectory();
+  if (!dir.entries.length) return '';
+  const lang = getLang();
+  const chips = dir.categories
+    .map((c) => {
+      const n = dir.entries.filter((e) => e.categories.includes(c.id)).length;
+      return `<li><a class="chip" href="/free#cat-${esc(c.id)}" data-nav>${esc(c[lang])} <span class="count">${esc(num(n))}</span></a></li>`;
+    })
+    .join('');
+  return `<section class="rail dir-strip" aria-labelledby="rail-dir">
+    <div class="rail-head"><h2 class="section-title" id="rail-dir">${esc(t('freeTitle'))}</h2><a class="rail-more" href="/free" data-nav>${esc(t('seeAll'))}</a></div>
+    <p class="rail-note">${esc(t('dirStripNote', { n: num(dir.entries.length) }))}</p>
+    <ul class="chips">${chips}</ul>
+  </section>`;
+}
+
+function saveButton(item) {
+  const on = isSaved(item.key);
+  return `<button type="button" class="btn-secondary btn-save${on ? ' is-on' : ''}" aria-pressed="${on}" data-save='${esc(JSON.stringify(item))}'>${esc(t(on ? 'savedLabel' : 'saveLabel'))}</button>`;
+}
+
+async function renderFree(route, token, keepFocus = false) {
+  document.title = `${t('freeTitle')} | ${t('pageTitle')}`;
+  const [dir, catalog] = await Promise.all([loadDirectory(), loadCatalog()]);
+  if (isStale(token)) return;
+  renderDirectory(view, dir, { filter: route.filter, query: route.q, catalogCount: catalog.items.length });
+  if (keepFocus) {
+    const box = view.querySelector('#dir-q');
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  } else if (location.hash) {
+    view.querySelector(location.hash)?.scrollIntoView();
+  }
+}
+
+async function renderChannel(id, token) {
+  const catalog = await loadCatalog();
+  if (isStale(token)) return;
+  const info = (catalog.channels || []).find((c) => c.id === id);
+  const items = catalog.items.filter((it) => it.channelId === id);
+  if (!info) {
+    view.innerHTML = `<div class="error"><p>${esc(t('videoNotFound'))}</p><a class="btn-secondary" href="/free" data-nav>${esc(t('freeTitle'))}</a></div>`;
+    return;
+  }
+  document.title = `${info.name} | ${t('pageTitle')}`;
+  view.innerHTML = `<section class="results">
+    <p class="movie-back"><a href="/free" data-nav>${esc(t('backToFree'))}</a></p>
+    <h2 class="browse-title">${esc(info.name)}</h2>
+    <p class="intro">${esc(t('channelIntro', { owner: info.owner || info.name, n: num(items.length) }))}</p>
+    ${items.length ? `<ol class="vgrid">${items.map(videoCard).join('')}</ol>` : `<p class="empty">${esc(t('channelEmpty'))}</p>`}
+    <p><a class="btn-secondary" href="https://www.youtube.com/channel/${esc(id)}" target="_blank" rel="noopener noreferrer">${esc(t('openYouTube'))}</a></p>
+  </section>`;
+}
+
+async function renderSaved(token) {
+  document.title = `${t('myList')} | ${t('pageTitle')}`;
+  const catalog = await loadCatalog();
+  if (isStale(token)) return;
+  const saved = savedList();
+  const videos = saved.filter((s) => s.type === 'video');
+  const movies = saved.filter((s) => s.type === 'movie');
+  const recent = recentList().map((r) => catalog.byId.get(r.id)).filter(Boolean);
+  view.innerHTML = `<section class="results">
+    <h2 class="browse-title">${esc(t('myList'))}</h2>
+    <p class="intro">${esc(t('myListNote'))}</p>
+    ${!saved.length && !recent.length ? `<p class="empty">${esc(t('myListEmpty'))}</p>` : ''}
+    ${videos.length ? `<h3 class="results-sub">${esc(t('savedVideos'))}</h3><ol class="vgrid">${videos.map((s) => catalog.byId.get(s.id)).filter(Boolean).map(videoCard).join('')}</ol>` : ''}
+    ${movies.length ? `<h3 class="results-sub">${esc(t('savedMovies'))}</h3><ol class="grid">${movies.map((s) => card({ id: s.id, title: s.title, poster_path: s.image || null, release_date: s.sub || '', original_language: s.lang || '' })).join('')}</ol>` : ''}
+    ${recent.length ? `<div class="rail-head"><h3 class="results-sub">${esc(t('continueWatching'))}</h3><button type="button" class="btn-link" data-clear-recent>${esc(t('clearHistory'))}</button></div><ol class="vgrid">${recent.map(videoCard).join('')}</ol>` : ''}
+  </section>`;
+  watchCards();
+}
+
+// When a film isn't free anywhere, suggest free films people can play now.
+function freeAlternatives(catalog, m) {
+  const lang = m.original_language;
+  const isAnime = lang === 'ja' && (m.genres || []).some((g) => g.id === 16 || /animation/i.test(g.name));
+  let pool;
+  if (isAnime) pool = byKind(catalog, 'anime', 40);
+  else if (lang === 'bn') pool = byKind(catalog, 'movie', 40, 'bn');
+  else if (['hi', 'te', 'ta', 'ml', 'kn'].includes(lang)) pool = byKind(catalog, 'movie', 40, 'hi');
+  else pool = catalog.items.filter((it) => it.kind === 'movie');
+  return pool
+    .slice()
+    .sort((a, b) => (b.views || 0) - (a.views || 0))
+    .slice(0, 12);
+}
+
 async function renderHome(token) {
   document.title = t('pageTitle');
   view.innerHTML = rail('trending', t('trending'), null) + rail('bangla', t('popularBangla'), null);
@@ -319,10 +436,15 @@ async function renderHome(token) {
   ]);
   if (isStale(token)) return;
   const cat = catalog.value || { items: [] };
+  const recent = recentList().filter((r) => cat.byId?.has(r.id)).map((r) => cat.byId.get(r.id));
   const free =
+    videoRail('recent', t('continueWatching'), recent.slice(0, 12)) +
+    savedRail() +
     videoRail('free-movies', t('freeMovies'), byKind(cat, 'movie', 18, 'bn'), t('freeNote')) +
     videoRail('free-natoks', t('freeNatoks'), byKind(cat, 'natok', 18, 'bn')) +
-    videoRail('free-hindi', t('freeHindi'), byKind(cat, 'movie', 18, 'hi'));
+    videoRail('free-hindi', t('freeHindi'), byKind(cat, 'movie', 18, 'hi')) +
+    videoRail('free-anime', t('freeAnime'), byKind(cat, 'anime', 18)) +
+    (await directoryStrip());
   if (!free && trending.status === 'rejected' && bangla.status === 'rejected') throw trending.reason;
   const regionRails = HOME_REGIONS.filter((id) => id !== 'bangla').map((id) => regionRailShell(regionById(id))).join('');
   view.innerHTML =
@@ -428,21 +550,40 @@ async function loadBrowsePage(region, genre, page, token, replace) {
   };
 }
 
-async function renderSearch(q, token) {
+async function renderSearch(q, token, freeOnly = false) {
   document.title = `${q} | ${t('pageTitle')}`;
-  const heading = `<h2 class="section-title">${esc(t('resultsFor', { q }))}</h2>`;
+  const qs = encodeURIComponent(q);
+  const toggle = `<ul class="chips" aria-label="${esc(t('showResults'))}">
+    <li><a class="chip${freeOnly ? '' : ' is-active'}" href="/?q=${qs}" data-nav data-replace${freeOnly ? '' : ' aria-current="page"'}>${esc(t('allResultsChip'))}</a></li>
+    <li><a class="chip${freeOnly ? ' is-active' : ''}" href="/?q=${qs}&free=1" data-nav data-replace${freeOnly ? ' aria-current="page"' : ''}>${esc(t('freeOnlyChip'))}</a></li>
+  </ul>`;
+  const heading = `<h2 class="section-title">${esc(t('resultsFor', { q }))}</h2>${toggle}`;
   view.innerHTML = `<section class="results">${heading}<p class="status">${esc(t('searching'))}</p></section>`;
-  const [catalog, tmdb] = await Promise.allSettled([loadCatalog(), api('search/movie', { query: q, language: 'en-US', page: '1' })]);
+  const [catalog, tmdb, dir] = await Promise.allSettled([
+    loadCatalog(),
+    freeOnly ? Promise.resolve({ results: [] }) : api('search/movie', { query: q, language: 'en-US', page: '1' }),
+    loadDirectory(),
+  ]);
   if (isStale(token)) return;
   const free = catalog.value ? searchCatalog(catalog.value, q) : [];
   const items = tmdb.value?.results || [];
-  if (tmdb.status === 'rejected' && !free.length) throw tmdb.reason;
-  if (!free.length && !items.length) {
-    view.innerHTML = `<section class="results">${heading}<p class="empty">${esc(t('noResults', { q }))}</p></section>`;
+  const sources = dir.value ? matchDirectory(dir.value, q).slice(0, 6) : [];
+  if (tmdb.status === 'rejected' && !free.length && !sources.length) throw tmdb.reason;
+  if (!free.length && !items.length && !sources.length) {
+    view.innerHTML = `<section class="results">${heading}<p class="empty">${esc(t(freeOnly ? 'noFreeResults' : 'noResults', { q }))}</p></section>`;
     return;
   }
+  const sourceList = sources.length
+    ? `<h3 class="results-sub">${esc(t('sourceResults'))}</h3><ul class="source-mini">${sources
+        .map(
+          (e) =>
+            `<li><a href="/free#src-${esc(e.id)}" data-nav>${esc(e.name)}</a><span class="cost cost--${esc(e.cost === 'some-free' ? 'freemium' : e.cost)}">${esc(t(`cost.${e.cost === 'some-free' ? 'freemium' : e.cost}`))}</span><span class="paid-note">${esc(e.note[getLang()] || e.note.en)}</span></li>`,
+        )
+        .join('')}</ul>`
+    : '';
   view.innerHTML = `<section class="results">${heading}
     ${free.length ? `<h3 class="results-sub">${esc(t('freeResults'))}</h3><ol class="vgrid">${free.map(videoCard).join('')}</ol>` : ''}
+    ${sourceList}
     ${items.length ? `<h3 class="results-sub">${esc(t(free.length ? 'whereResults' : 'allResults'))}</h3><ol class="grid">${items.map(card).join('')}</ol>` : ''}
   </section>`;
   watchCards();
@@ -459,6 +600,7 @@ async function renderWatch(id, token) {
     return;
   }
   lastMovie = { title: it.title };
+  currentVideo = it;
   document.title = `${it.title} | ${t('pageTitle')}`;
   const label = it.episode ? t('episodeOf', { title: it.title, n: num(it.episode) }) : it.title;
   const date = it.published ? new Date(it.published) : null;
@@ -484,13 +626,14 @@ async function renderWatch(id, token) {
         <p class="watch-source">${esc(t('officialUpload', { channel: it.channel }))}</p>
         ${facts.length ? `<ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
         <div class="movie-actions">
+          ${saveButton({ key: `video:${it.id}`, type: 'video', id: it.id, title: label, sub: it.channel })}
           <a class="btn-secondary" href="https://www.youtube.com/watch?v=${esc(it.id)}" target="_blank" rel="noopener noreferrer">${esc(t('openYouTube'))}</a>
           <button type="button" class="btn-secondary" data-share>${esc(t('share'))}</button>
         </div>
       </header>
     </article>
     ${videoRail('channel', t('moreFrom', { channel: it.channel }), more)}
-    ${videoRail('more', t(it.kind === 'movie' ? 'freeMovies' : 'freeNatoks'), others)}`;
+    ${videoRail('more', t(it.kind === 'movie' ? 'freeMovies' : it.kind === 'anime' ? 'freeAnime' : 'freeNatoks'), others)}`;
 }
 
 async function renderMovie(id, token) {
@@ -562,11 +705,13 @@ async function renderMovie(id, token) {
           ${m.overview ? `<p class="overview">${esc(m.overview)}</p>` : ''}
           <div class="movie-actions">
             ${trailer ? `<button type="button" class="btn-secondary" data-trailer="${esc(trailer.key)}">${esc(t('trailer'))}</button>` : ''}
+            ${saveButton({ key: `movie:${m.id}`, type: 'movie', id: m.id, title: m.title, image: m.poster_path || null, sub: m.release_date || '', lang: m.original_language })}
             <button type="button" class="btn-secondary" data-share>${esc(t('share'))}</button>
           </div>
           <div class="trailer-slot"></div>
         </section>
         ${castList}
+        ${freeHere ? '' : videoRail('alternatives', t('freeInstead'), freeAlternatives(catalog, m), t('freeInsteadNote'))}
       </div>
     </article>`;
 }
@@ -634,7 +779,7 @@ document.addEventListener('click', (e) => {
   const nav = e.target.closest('a[data-nav]');
   if (nav && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
     e.preventDefault();
-    go(nav.getAttribute('href'));
+    go(nav.getAttribute('href'), { replace: nav.hasAttribute('data-replace') });
     return;
   }
   const back = e.target.closest('a[data-back]');
@@ -657,6 +802,7 @@ document.addEventListener('click', (e) => {
   if (play) {
     const id = play.dataset.play;
     if (!YT_ID.test(id)) return;
+    if (currentVideo && currentVideo.id === id) addRecent({ id, title: currentVideo.title });
     const box = play.closest('.player');
     box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1" title="${esc(document.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     return;
@@ -665,7 +811,77 @@ document.addEventListener('click', (e) => {
     share();
     return;
   }
+  const saveBtn = e.target.closest('[data-save]');
+  if (saveBtn) {
+    const item = JSON.parse(saveBtn.dataset.save);
+    const on = toggleSaved(item);
+    saveBtn.classList.toggle('is-on', on);
+    saveBtn.setAttribute('aria-pressed', String(on));
+    saveBtn.textContent = t(on ? 'savedLabel' : 'saveLabel');
+    toast(t(on ? 'addedToList' : 'removedFromList'));
+    return;
+  }
+  const star = e.target.closest('[data-star]');
+  if (star) {
+    const on = toggleSource(star.dataset.star);
+    star.classList.toggle('is-on', on);
+    star.setAttribute('aria-pressed', String(on));
+    star.textContent = on ? '★' : '☆';
+    toast(t(on ? 'starredSource' : 'unstarredSource'));
+    return;
+  }
+  if (e.target.closest('[data-clear-recent]')) {
+    clearRecent();
+    render();
+    return;
+  }
   if (e.target.closest('[data-retry]')) render();
+});
+
+// Filter the free directory as you type, without losing focus.
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'dir-q') return;
+  clearTimeout(dirTimer);
+  dirTimer = setTimeout(() => {
+    const url = new URL(location.href);
+    if (e.target.value.trim()) url.searchParams.set('q', e.target.value.trim());
+    else url.searchParams.delete('q');
+    history.replaceState({ app: true }, '', url.pathname + url.search);
+    const route = currentRoute();
+    renderFree(route, renderToken, true);
+  }, 200);
+});
+
+// "/" or Ctrl/⌘+K jumps to the search box, like TBCPL and most apps.
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+  if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+    e.preventDefault();
+    const box = currentRoute().name === 'free' ? view.querySelector('#dir-q') : input;
+    box?.focus();
+    box?.select();
+  }
+});
+
+// ---------- theme ----------
+
+function applyTheme() {
+  const theme = savedTheme();
+  if (theme) document.documentElement.dataset.theme = theme;
+  else delete document.documentElement.dataset.theme;
+  const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const btn = $('#theme-toggle');
+  btn.textContent = t(dark ? 'lightMode' : 'darkMode');
+  btn.setAttribute('aria-pressed', String(dark));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0f1a15' : '#006A4E');
+}
+
+$('#theme-toggle').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme
+    ? document.documentElement.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  saveTheme(dark ? 'light' : 'dark');
+  applyTheme();
 });
 
 form.addEventListener('submit', (e) => {
@@ -690,6 +906,7 @@ input.addEventListener('input', () => {
 $('#lang-toggle').addEventListener('click', () => {
   setLang(getLang() === 'en' ? 'bn' : 'en');
   applyStaticText();
+  applyTheme();
   render();
 });
 
@@ -699,4 +916,10 @@ window.addEventListener('popstate', () => {
 });
 
 applyStaticText();
+applyTheme();
 render();
+
+// Installable app: cache the app shell so it opens fast and works offline.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

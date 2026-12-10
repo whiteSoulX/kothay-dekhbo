@@ -19,6 +19,7 @@
     <link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/anek-bengali.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/js/theme-init.js"></script>
   </head>
   <body data-view="home">
     <a class="skip-link" href="#view" data-i18n="skip">Skip to results</a>
@@ -26,8 +27,15 @@
 
     <header class="masthead">
       <a class="wordmark" href="/" data-nav lang="bn">কোথায় দেখবো</a>
-      <a class="nav-link" href="/browse" data-nav data-i18n="browseNav">Browse all films</a>
-      <button class="lang-toggle" id="lang-toggle" type="button" lang="bn" aria-label="দেখুন বাংলায়">বাংলা</button>
+      <nav class="nav" aria-label="Main">
+        <a class="nav-link nav-link--free" href="/free" data-nav data-i18n="navFree">Free sources</a>
+        <a class="nav-link" href="/browse" data-nav data-i18n="browseNav">Browse all films</a>
+        <a class="nav-link" href="/saved" data-nav data-i18n="navSaved">My list</a>
+      </nav>
+      <div class="toggles">
+        <button class="lang-toggle" id="theme-toggle" type="button" aria-pressed="false">Dark</button>
+        <button class="lang-toggle" id="lang-toggle" type="button" lang="bn" aria-label="দেখুন বাংলায়">বাংলা</button>
+      </div>
     </header>
 
     <main>
