@@ -25,7 +25,7 @@ const RECHECK_AFTER_DAYS = 7;
 const UA = 'KothayDekhboCatalog/1.0 (+https://github.com/whiteSoulX/kothay-dekhbo)';
 
 const EXCLUDE =
-  /(trailer|teaser|promo|\bclips?\b|scene|\bsongs?\b|গান|music video|lyric|#shorts|\bshorts?\b|behind the scenes?|\bbts\b|making of|interview|reaction|\blive\b|highlights|press conference|reels?\b|status video|funny video|best of)/i;
+  /(trailer|teaser|promo|clips?\b|scene|\bsongs?\b|গান|music video|lyric|#shorts|\bshorts?\b|behind the scenes?|\bbts\b|making of|interview|reaction|\blive\b|highlights|press conference|reels?\b|status video|funny video|best of)/i;
 const MOVIE_WORDS = /(full\s*movie|full\s*film|ফুল\s*মুভি|পূর্ণদৈর্ঘ্য|bangla\s*movie|বাংলা\s*(সিনেমা|ছবি)|dubbed|ডাবিং)/i;
 const NATOK_WORDS =
   /(natok|নাটক|drama|telefilm|টেলিফিল্ম|web\s*series|ওয়েব\s*সিরিজ|\bep(isode)?\.?\s*\d+|পর্ব|short\s*film)/i;
@@ -76,34 +76,45 @@ function isoDurationToSeconds(iso) {
 }
 
 // "Hawa | হাওয়া | Chanchal | Full Movie" -> { title: "Hawa", titleBn: "হাওয়া" }
-const NOISE =
-  /\b(watch|new|latest|bangla|bengali|full|hd|4k|movie|film|cinema|natok|drama|telefilm|eid|special|exclusive(?:ly)?|official|premiere|ep(?:isode)?\.?\s*\d+|\d{4})\b/gi;
+const SEPARATORS = /\s*[|｜│¦]+\s*|\s+[-–]\s+|\s*\((?:full\s*(?:natok|movie|drama|film)|official[^)]*|hd)\)\s*/i;
+const QUALIFIED =
+  /\b(?:(?:bangla|bengali|new|latest|eid|full|hd|web|superhit|super hit|romantic|action|comedy|short)\s+)+(?:natok|movie|film|flim|cinema|drama|telefilm|series)\b(?:\s+\d{4})?/gi;
+const TRAILING = /\b(?:natok|movie|drama|series|telefilm)\s+\d{4}\b|\bep(?:isode)?\.?\s*\d+(?:\s*-\s*\d+)?\b|\b(?:full hd|hd|4k|official|exclusive(?:ly)?|watch)\b/gi;
 const NOISE_BN = /(ফুল মুভি|বাংলা সিনেমা|বাংলা ছবি|নতুন নাটক|বাংলা নাটক|ঈদের নাটক|পর্ব\s*[০-৯\d]+)/g;
+const PROMO_PART = /(superhit|super hit|blockbuster|exclusive(ly)?\s+on)/i;
 
 function cleanPart(part, channelName) {
+  if (PROMO_PART.test(part)) return '';
   if (channelName && part.toLowerCase().includes(channelName.toLowerCase())) return '';
   return part
-    .replace(/exclusive(ly)?\s+on\s+.*/i, '')
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .replace(QUALIFIED, '')
+    .replace(TRAILING, '')
     .replace(NOISE_BN, '')
-    .replace(NOISE, '')
-    .replace(/[()[\],:!|]+/g, ' ')
+    .replace(/\b[A-Z][a-z]+ Team\b/g, '')
+    .replace(/[()[\],:!]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function splitTitle(raw, channelName) {
   const parts = raw
-    .split(/\s*[|｜]\s*|\s+[-–]\s+/)
-    .map((p) => cleanPart(p, channelName))
-    .filter((p) => p.length >= 2);
-  const hasBn = (p) => /[\u0980-\u09FF]/.test(p);
+    .split(SEPARATORS)
+    .map((p) => cleanPart(p || '', channelName))
+    .filter((p) => p.length >= 2 && !/^\d+$/.test(p));
+  const hasBn = (p) => /[ঀ-৿]/.test(p);
   // Titles are usually "Name | বাংলা নাম | cast…". The first part is the name;
   // the second is kept only when it's the Bangla spelling of a Latin name.
   const title = parts[0] || raw.split('|')[0].trim();
   const titleBn = parts[1] && !hasBn(title) && hasBn(parts[1]) ? parts[1] : null;
   const ep = /\bep(?:isode)?\.?\s*(\d{1,3})\b|পর্ব\s*([০-৯\d]{1,3})/i.exec(raw);
   const episode = ep ? Number(String(ep[1] || ep[2]).replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))) : null;
-  return { title: title.slice(0, 120), titleBn: titleBn ? titleBn.slice(0, 120) : null, episode };
+  return {
+    title: title.slice(0, 120),
+    titleBn: titleBn ? titleBn.slice(0, 120) : null,
+    names: parts.slice(0, 3).map((n) => n.slice(0, 120)),
+    episode,
+  };
 }
 
 // Decides whether a video belongs in the catalogue, and as what.
@@ -125,12 +136,13 @@ function classify(channel, rawTitle, seconds) {
 function makeItem(channel, v) {
   const kind = classify(channel, v.rawTitle, v.seconds);
   if (!kind) return null;
-  const { title, titleBn, episode } = splitTitle(v.rawTitle, channel.name);
+  const { title, titleBn, names, episode } = splitTitle(v.rawTitle, channel.name);
   return {
     id: v.id,
     kind,
     title,
     titleBn,
+    names,
     episode,
     rawTitle: v.rawTitle.slice(0, 200),
     channelId: channel.id,
@@ -227,7 +239,6 @@ async function main() {
   }
   const byId = new Map((previous.items || []).map((it) => [it.id, it]));
   const now = new Date().toISOString();
-  const allowedChannels = new Set(channels.map((c) => c.id));
   const mode = KEY ? 'api' : 'rss';
   console.log(`Mode: ${mode}. Channels: ${channels.length}. Existing items: ${byId.size}`);
 
@@ -236,7 +247,10 @@ async function main() {
     let added = 0;
     for (const v of raw) {
       const item = makeItem(channel, v);
-      if (!item) continue;
+      if (!item) {
+        byId.delete(v.id);
+        continue;
+      }
       const old = byId.get(item.id);
       byId.set(item.id, {
         ...old,
@@ -250,8 +264,15 @@ async function main() {
     console.log(`  ${channel.name}: ${raw.length} uploads read, ${added} new`);
   }
 
-  // Drop items from channels no longer on the list.
-  for (const [id, it] of byId) if (!allowedChannels.has(it.channelId)) byId.delete(id);
+  // Drop items from channels no longer on the list, and re-apply the current
+  // title and classification rules to everything kept from earlier runs.
+  const channelById = new Map(channels.map((c) => [c.id, c]));
+  for (const [id, it] of byId) {
+    const channel = channelById.get(it.channelId);
+    const fresh = channel && makeItem(channel, { ...it, rawTitle: it.rawTitle });
+    if (!fresh) byId.delete(id);
+    else byId.set(id, { ...it, ...fresh });
+  }
 
   // Check embeddability for anything not checked in the last week.
   const stale = [...byId.values()].filter(

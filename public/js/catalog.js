@@ -51,7 +51,9 @@ export function findMovie(catalog, movie) {
   if (!names.length) return null;
   const year = Number((movie.release_date || '').slice(0, 4)) || null;
   const matches = catalog.items.filter(
-    (it) => it.kind === 'movie' && (names.includes(normalize(it.title)) || (it.titleBn && names.includes(normalize(it.titleBn)))),
+    (it) =>
+      it.kind === 'movie' &&
+      (it.names || [it.title, it.titleBn]).filter(Boolean).some((n) => names.includes(normalize(n))),
   );
   if (!matches.length) return null;
   // Prefer an upload whose title mentions the release year, then the most watched.
