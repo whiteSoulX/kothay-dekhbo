@@ -1,6 +1,6 @@
 import { t, num, getLang, setLang, languageName } from './i18n.js';
 import { rankOptions } from './rank.js';
-import { searchUrl } from './platforms.js';
+import { searchUrl, streamingUrl, STREAMING_SITE } from './platforms.js';
 import { loadCatalog, searchCatalog, findMovie, byKind, fromChannel, formatDuration } from './catalog.js';
 import { REGIONS, GENRES, HOME_REGIONS, regionById, discoverParams } from './sections.js';
 import { loadDirectory, renderDirectory, matchDirectory } from './directory.js';
@@ -278,6 +278,44 @@ function optionRow(offer, title, cost) {
     ${note ? `<p class="option-note">${esc(note)}</p>` : ''}
     <a class="option-link" href="${esc(linkFor(offer, title))}" target="_blank" rel="noopener noreferrer">${esc(t('findOn', { name }))}</a>
   </li>`;
+}
+
+function freeOptionRow(offer, title, movieId) {
+  const name = offer.platform ? offer.platform.name : offer.providerName;
+  const watchPage = `https://www.themoviedb.org/movie/${encodeURIComponent(movieId)}/watch?locale=BD`;
+  const href = !offer.platform || offer.platform.id === 'youtube' ? watchPage : searchUrl(offer.platform, title);
+  return `<li class="option">
+    <div class="option-head">
+      <span class="option-name">${esc(name)}</span>
+      <span class="cost cost--${esc(offer.type)}">${esc(t(`cost.${offer.type}`))}</span>
+    </div>
+    <p class="option-note">${esc(t('freeOfferConfirmed'))}</p>
+    <a class="option-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(t('findOn', { name }))}</a>
+  </li>`;
+}
+
+function freeOptionsPanel(movieId, title, offers, freeHere, hasAlternatives) {
+  const officialUpload = freeHere
+    ? `<li class="option">
+        <div class="option-head">
+          <span class="option-name">${esc(t('watchHereName'))} · ${esc(freeHere.channel)}</span>
+          <span class="cost cost--free">${esc(t('cost.free'))}</span>
+        </div>
+        <p class="option-note">${esc(t('officialUpload', { channel: freeHere.channel }))}</p>
+        <a class="option-link" href="/watch/${esc(freeHere.id)}" data-nav>${esc(t('playNow'))}</a>
+      </li>`
+    : '';
+  const listedOffers = offers.map((offer) => freeOptionRow(offer, title, movieId)).join('');
+  const empty = !freeHere && !offers.length
+    ? `<p class="free-watch-empty">${esc(t('noConfirmedFreeOptions'))}${
+        hasAlternatives ? ` <a href="#movie-free-alternatives">${esc(t('seeFreeAlternatives'))}</a>` : ''
+      }</p>`
+    : '';
+  return `<section class="free-watch-panel" id="free-options-${esc(movieId)}" aria-labelledby="free-options-heading-${esc(movieId)}" hidden>
+    <h2 class="section-title" id="free-options-heading-${esc(movieId)}">${esc(t('freeOptionsHeading'))}</h2>
+    <p class="free-watch-note">${esc(t('freeOptionsNote'))}</p>
+    ${officialUpload || listedOffers ? `<ul class="option-list">${officialUpload}${listedOffers}</ul>` : empty}
+  </section>`;
 }
 
 function options(ranked, title) {
@@ -647,6 +685,8 @@ async function renderMovie(id, token) {
   const catalog = await loadCatalog();
   if (isStale(token)) return;
   const freeHere = findMovie(catalog, m);
+  const alternatives = freeHere || ranked.freeConfirmed.length ? [] : freeAlternatives(catalog, m);
+  const streamingHref = streamingUrl(m.id);
   const year = yearOf(m);
   const facts = [
     year && num(year),
@@ -696,7 +736,16 @@ async function renderMovie(id, token) {
         ${genres.length ? `<p class="genres">${esc(genres.join(', '))}</p>` : ''}
         ${crewLines}
       </header>
-      <div class="movie-ticket">${freeHere ? watchTicket(freeHere) : ticket(ranked.best, m.title)}</div>
+      <div class="movie-ticket">
+        ${freeHere ? watchTicket(freeHere) : ticket(ranked.best, m.title)}
+        <button type="button" class="btn-secondary free-options-trigger" data-free-options="${esc(m.id)}" aria-controls="free-options-${esc(m.id)}" aria-expanded="false">${esc(t('freeOptionsButton'))}</button>
+        ${
+          streamingHref
+            ? `<a class="btn-secondary stream-site-link" href="${esc(streamingHref)}" target="_blank" rel="noopener noreferrer">${esc(t('watchOnSite', { name: STREAMING_SITE.name }))}</a>`
+            : ''
+        }
+        ${freeOptionsPanel(m.id, m.title, ranked.freeConfirmed, freeHere, alternatives.length > 0)}
+      </div>
       <div class="movie-rest">
         ${freeHere && ranked.best ? `<section class="options"><h2 class="section-title">${esc(t('otherWays'))}</h2><ul class="option-list">${optionRow(ranked.best, m.title, ranked.best.confirmed ? ranked.best.type : ranked.best.platform.cost)}</ul></section>` : ''}
         ${options(ranked, m.title)}
@@ -711,7 +760,7 @@ async function renderMovie(id, token) {
           <div class="trailer-slot"></div>
         </section>
         ${castList}
-        ${freeHere ? '' : videoRail('alternatives', t('freeInstead'), freeAlternatives(catalog, m), t('freeInsteadNote'))}
+        ${alternatives.length ? `<div id="movie-free-alternatives">${videoRail('alternatives', t('freeInstead'), alternatives, t('freeInsteadNote'))}</div>` : ''}
       </div>
     </article>`;
 }
@@ -796,6 +845,15 @@ document.addEventListener('click', (e) => {
     const slot = $('.trailer-slot');
     slot.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${key}?autoplay=1&rel=0" title="${esc(t('trailer'))}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
     trailerBtn.hidden = true;
+    return;
+  }
+  const freeOptionsBtn = e.target.closest('[data-free-options]');
+  if (freeOptionsBtn) {
+    const panel = document.getElementById(`free-options-${freeOptionsBtn.dataset.freeOptions}`);
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    freeOptionsBtn.setAttribute('aria-expanded', String(!panel.hidden));
+    freeOptionsBtn.textContent = t(panel.hidden ? 'freeOptionsButton' : 'hideFreeOptionsButton');
     return;
   }
   const play = e.target.closest('[data-play]');

@@ -499,6 +499,28 @@ html:lang(bn) .tagline {
 .movie-ticket {
   grid-area: ticket;
 }
+.free-options-trigger {
+  margin-top: 12px;
+}
+.free-watch-panel {
+  margin-top: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper-2);
+}
+.free-watch-panel .section-title {
+  margin: 0;
+  font-size: 1.3125rem;
+}
+.free-watch-note,
+.free-watch-empty {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+}
+.free-watch-panel .option:first-child {
+  margin-top: 8px;
+}
 .movie-rest {
   grid-area: rest;
   max-width: 720px;

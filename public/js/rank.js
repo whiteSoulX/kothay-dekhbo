@@ -90,6 +90,7 @@ export function rankOptions(movie, providers = {}) {
     audience,
     hasBangladeshData: Boolean(bd),
     best,
+    freeConfirmed: confirmed.filter((offer) => offer.type === 'free' || offer.type === 'ads'),
     confirmed: best?.confirmed ? confirmed.slice(1) : confirmed,
     suggestions: best && !best.confirmed ? suggestions.slice(1) : suggestions,
     indiaHints,

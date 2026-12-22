@@ -17,6 +17,28 @@
 
 const site = (domain) => `https://www.google.com/search?q=site%3A${domain}+{q}`;
 
+export const STREAMING_SITE = {
+  name: 'your streaming site',
+  urlTemplate: '',
+};
+
+export function streamingUrl(movieId, urlTemplate = STREAMING_SITE.urlTemplate) {
+  const template = urlTemplate.trim();
+  if (!template) return null;
+
+  const id = String(movieId);
+  if (!/^\d{1,9}$/.test(id)) throw new TypeError('Movie ID must be numeric.');
+  if ((template.match(/\{id\}/g) || []).length !== 1) {
+    throw new Error('STREAMING_SITE.urlTemplate must contain exactly one {id} placeholder.');
+  }
+
+  const url = new URL(template.replace('{id}', encodeURIComponent(id)));
+  if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+    throw new Error('STREAMING_SITE.urlTemplate must be an HTTPS URL without embedded credentials.');
+  }
+  return url.href;
+}
+
 export const PLATFORMS = [
   {
     id: 'toffee',

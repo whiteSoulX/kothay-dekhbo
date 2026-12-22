@@ -26,6 +26,7 @@ Build a website called **Kothay Dekhbo** (কোথায় দেখবো, "w
 - Home: a large search box, a "Trending this week" row and a "Popular Bangla films" row.
 - Search results: a poster grid that updates as you type (debounced) and on Enter.
 - Movie page (`/movie/{id}`): title, original title, year, language, runtime and rating. Then the best option as a cinema-ticket card, the other confirmed options, a "worth checking" list, the overview, a trailer and a share button.
+- Movie pages also have a **Free to watch** button that reveals Bangladesh free/ad-supported listings confirmed by JustWatch and exact-title matches from official rights-holder channels. If no exact free option is known, say so and keep other free titles clearly labeled as alternatives.
 
 **Requirements.**
 - A Bangla/English toggle that remembers the choice, with Bangla digits in Bangla mode.
@@ -36,4 +37,4 @@ Build a website called **Kothay Dekhbo** (কোথায় দেখবো, "w
 - Attribution in the footer: "This product uses the TMDB API but is not endorsed or certified by TMDB" and "Streaming availability from JustWatch."
 - Deploys to Vercel with one environment variable (`TMDB_READ_TOKEN`).
 
-**Out of scope.** Scraping or linking to piracy sites, embedding third-party players, user accounts.
+**Out of scope.** Scraping or linking to piracy sites or unlicensed stream directories, embedding third-party players, user accounts.

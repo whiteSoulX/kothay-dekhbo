@@ -27,7 +27,9 @@ Only add a source that owns or licenses what it shows.
 
 - **My list and Continue watching:** save films and videos, and pick up recently played videos. Stored on the device, so no account is needed.
 - **Free only:** a switch on search results that hides everything you'd have to pay for.
-- **Free alternatives:** when a film isn't free anywhere, its page suggests similar films that play free on the site.
+- **Free to watch:** each movie page can show Bangladesh free or ad-supported listings confirmed by JustWatch, plus exact-title uploads from official rights-holder channels. It never redirects to unverified streaming directories.
+- **Your authorized streaming site:** an optional movie-page button opens your own HTTPS title page. Configure `STREAMING_SITE` in `public/js/platforms.js`; its URL template must contain one `{id}` placeholder for the TMDB movie ID. The button stays hidden until configured.
+- **Free alternatives:** when a film has no confirmed free option, its page suggests other free titles from the catalogue.
 - **Dark mode**, which follows the device setting unless the visitor picks one.
 - **Installable app:** a service worker (`public/sw.js`) caches the app so it opens fast and can be added to a phone's home screen.
 - **Keyboard:** `/` or Ctrl/⌘+K jumps to search.
